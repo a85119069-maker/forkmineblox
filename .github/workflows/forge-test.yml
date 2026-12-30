@@ -7,6 +7,10 @@ jobs:
   forge:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: [none, ironchest]
     steps:
       - uses: actions/checkout@v4
       - name: Require explicit Minecraft EULA acceptance by the repository owner
@@ -35,9 +39,23 @@ jobs:
           printf '%s\n' online-mode=false server-ip=127.0.0.1 'level-type=minecraft\:flat' \
             spawn-protection=0 difficulty=peaceful > server.properties
           echo -Xmx2G >> user_jvm_args.txt
-      - name: Run smoke test against the server
+      - name: Install Iron Chests 1.20.1-14.4.4 from Modrinth
+        if: matrix.mod == 'ironchest'
         run: |
-          (cd server && exec ./run.sh nogui > console.log 2>&1) &
+          meta=$(curl -fsSL https://api.modrinth.com/v2/version/YjbOtYwN)
+          test "$(jq -r .version_number <<<"$meta")" = 1.20.1-14.4.4
+          file=$(jq '[.files[] | select(.primary)][0]' <<<"$meta")
+          mkdir -p server/mods
+          curl -fsSL -o server/mods/ironchest.jar "$(jq -r .url <<<"$file")"
+          echo "$(jq -r .hashes.sha512 <<<"$file")  server/mods/ironchest.jar" | sha512sum -c
+      - name: Run smoke test against the server
+        env:
+          FORGE_MOD_BLOCK: ${{ matrix.mod == 'ironchest' && 'ironchest:iron_chest' || '' }}
+        run: |
+          mkfifo server/console.in
+          exec 3<>server/console.in
+          export SERVER_CONSOLE=$PWD/server/console.in
+          (cd server && exec ./run.sh nogui < console.in > console.log 2>&1) &
           for i in $(seq 180); do
             grep -q 'Done (' server/console.log && break
             sleep 2
@@ -51,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: forge-results
+          name: forge-results-${{ matrix.mod }}
           include-hidden-files: true
           path: |
             .local/forge-smoke.json
