@@ -214,9 +214,11 @@ try {
   const preferredPort =
     configuredPort ?? (reusable ? Number(new URL(previous.url).port) : 0);
   if (process.platform === 'win32') {
-    for (const owner of clearRequiredPorts(
-      forge ? [preferredPort] : [25565, preferredPort],
-    )) {
+    // With --forge a first launch has no port to free: 25565 is the user's.
+    const ports = forge
+      ? [preferredPort].filter(Boolean)
+      : [25565, preferredPort];
+    for (const owner of ports.length ? clearRequiredPorts(ports) : []) {
       console.log(
         `Stopped ${owner.name} (PID ${owner.pid}) using required port(s) ${owner.ports.join(', ')}.`,
       );
