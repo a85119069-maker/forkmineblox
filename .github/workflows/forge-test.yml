@@ -140,6 +140,15 @@ jobs:
             [ -n "$text" ] && echo "::error title=$f::${text//$'\n'/%0A}"
           done
           true
+      - name: Show errors as annotations
+        if: failure()
+        run: |
+          for f in launcher.log .local/forge-smoke.json .local/logs/bridge.log proxy/console.log server/console.log; do
+            [ -f "$f" ] || continue
+            text=$(grep -iE 'error|exception|kicked|disconnect|unsupported|lost connection' "$f" | tail -8 | cut -c1-300 || true)
+            [ -n "$text" ] && echo "::error title=$f::${text//$'\n'/%0A}"
+          done
+          true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
