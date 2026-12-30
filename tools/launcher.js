@@ -276,7 +276,7 @@ try {
     models,
     terrainRadius: Number(process.env.MINEBLOX_TERRAIN_RADIUS ?? 4),
     minecraft: forge
-      ? minecraftConfig({ MC_FORGE: 'true' })
+      ? minecraftConfig({ MC_FORGE: 'true', MC_PORT: process.env.MC_PORT })
       : { host: '127.0.0.1', port: 25565, version: '1.21.4' },
     createBot: forge
       ? forgeBotFactory(mineflayer.createBot, {
