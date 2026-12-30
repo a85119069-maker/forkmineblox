@@ -16,6 +16,9 @@ export async function buildPlace({
   if (published) {
     url = publicUrl(url);
     content = validateContent(content);
+  } else {
+    // Studio refuses literal private IPs; localhost still reaches the bridge.
+    url = url.replace(/^http:\/\/127\.0\.0\.1:/, 'http://localhost:');
   }
   const generation = randomUUID();
   const root = path.resolve(published ? '.local/published' : '.local/roblox');

@@ -7,7 +7,8 @@ local Transport = {}
 Transport.__index = Transport
 
 function Transport.new(baseUrl, secret)
-	local loopback = RunService:IsStudio() and string.match(baseUrl, "^http://127%.0%.0%.1:%d+$") ~= nil
+	-- Current Studio refuses literal private IPs, so local development uses localhost.
+	local loopback = RunService:IsStudio() and string.match(baseUrl, "^http://localhost:%d+$") ~= nil
 	assert(loopback or string.sub(baseUrl, 1, 8) == "https://", "Use HTTPS; loopback HTTP is only allowed in local Studio")
 	assert(type(secret) ~= "string" or RunService:IsStudio(), "Published games require a Roblox Secret")
 	return setmetatable({ url = baseUrl, secret = secret, sessions = {}, busy = false, stateSeq = 0, owner = game.JobId~="" and game.JobId or HttpService:GenerateGUID(false) }, Transport)

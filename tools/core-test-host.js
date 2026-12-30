@@ -129,7 +129,7 @@ if (process.argv[2] === 'command') {
     );
     await writeFile(
       '.local/roblox/DevelopmentConfig.luau',
-      `return {url=${JSON.stringify(url)},token=${JSON.stringify(token)}}\n`,
+      `return {url=${JSON.stringify(url.replace('127.0.0.1', 'localhost'))},token=${JSON.stringify(token)}}\n`,
     );
     const pipe =
       process.platform === 'win32'
