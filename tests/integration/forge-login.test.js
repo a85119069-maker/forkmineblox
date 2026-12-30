@@ -60,6 +60,7 @@ test('Mineflayer completes an FML3-style login over TCP', async () => {
     assert.equal(replies.length, 1);
     assert.equal(replies[0].messageId, 0);
     assert.ok(replies[0].data.length > 0);
+    assert.equal(bot._client.listenerCount('declare_commands'), 0);
     assert.equal(records[0].event, 'forge_handshake_complete');
     assert.equal(bot.registry.blocksByStateId[30000].name, 'modded_block');
   } finally {

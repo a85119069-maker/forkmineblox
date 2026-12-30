@@ -185,6 +185,9 @@ export function forgeBotFactory(createBot, { log } = {}) {
       onFailure: (error) => bot.emit('error', error),
     });
     bot._client.once('success', () => {
+      // Modded argument parsers make the command tree undecodable. It is only
+      // used to sign chat commands, which offline sessions never do.
+      bot._client.removeAllListeners('declare_commands');
       const registry = require('minecraft-data')(options.version);
       const blocks = state.snapshots.get('minecraft:block');
       const items = state.snapshots.get('minecraft:item');
