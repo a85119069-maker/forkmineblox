@@ -58,8 +58,11 @@ export function string(value) {
 }
 const list = (items, write) =>
   Buffer.concat([varint(items.length), ...items.map(write)]);
-const wrap = (payload) =>
-  Buffer.concat([string(HANDSHAKE), varint(payload.length), payload]);
+const wrap = (payload, channel = HANDSHAKE) =>
+  Buffer.concat([string(channel), varint(payload.length), payload]);
+// TaCZ 1.20.1 NetworkHandler: server message 2 (synced entity data keys) is
+// answered with its empty Acknowledge, message 1. The keys only drive visuals.
+const TACZ = 'tacz:handshake';
 const ACK = () => wrap(varint(99));
 
 // Returns the response payload, or null when Forge expects no response.
@@ -67,6 +70,7 @@ export function handleHandshake(state, data) {
   const outer = new Reader(data);
   const channel = outer.string();
   const inner = outer.bytes();
+  if (channel === TACZ && inner[0] === 2) return wrap(Buffer.from([1]), TACZ);
   if (channel !== HANDSHAKE)
     throw new Error(`Unsupported mod login channel: ${channel}`);
   const packet = new Reader(inner);

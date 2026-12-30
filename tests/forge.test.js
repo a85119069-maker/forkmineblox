@@ -149,3 +149,17 @@ test('unknown Forge states become a solid generic block for Roblox', () => {
   assert.equal(block.transparent, false);
   assert.doesNotThrow(() => block.getProperties());
 });
+
+test('TaCZ entity data mapping is acknowledged on its own channel', () => {
+  const tacz = (bytes) =>
+    Buffer.concat([
+      string('tacz:handshake'),
+      varint(bytes.length),
+      Buffer.from(bytes),
+    ]);
+  assert.deepEqual(handleHandshake(state(), tacz([2, 0, 0, 0, 0])), tacz([1]));
+  assert.throws(
+    () => handleHandshake(state(), tacz([9])),
+    /Unsupported mod login channel/,
+  );
+});
