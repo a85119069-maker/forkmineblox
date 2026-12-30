@@ -96,6 +96,7 @@ jobs:
             https://fill.papermc.io/v3/projects/velocity/versions/3.3.0-SNAPSHOT/builds/latest)
           echo "Velocity build $(jq -r .id <<<"$meta")"
           mkdir -p proxy/plugins
+          openssl rand -hex 16 > proxy/forwarding.secret
           curl -fsSL -o proxy/velocity.jar "$(jq -r '.downloads["server:default"].url' <<<"$meta")"
           amb=$(curl -fsSL https://api.modrinth.com/v2/version/YeQbhgna)
           test "$(jq -r .version_number <<<"$amb")" = 1.4.5
