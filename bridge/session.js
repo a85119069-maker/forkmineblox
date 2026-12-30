@@ -136,7 +136,17 @@ export class VirtualPlayer extends EventEmitter {
       this.emit('failure', error);
       this.close('protocol error');
     });
-    this.bot.on('kicked', () => this.close('kicked'));
+    this.bot.on('kicked', (reason) => {
+      this.log({
+        event: 'player_kicked',
+        session: this.id,
+        message: (typeof reason === 'string'
+          ? reason
+          : JSON.stringify(reason)
+        ).slice(0, 500),
+      });
+      this.close('kicked');
+    });
     this.bot.on('end', () => this.finish());
   }
 
