@@ -131,6 +131,15 @@ jobs:
           for i in $(seq 60); do grep -q READY launcher.log && break; sleep 2; done
           grep -q READY launcher.log || { cat launcher.log; exit 1; }
           node tools/forge/gateway-smoke.js
+      - name: Show errors as annotations
+        if: failure()
+        run: |
+          for f in .local/forge-smoke.json .local/logs/bridge.log launcher.log proxy/console.log server/console.log; do
+            [ -f "$f" ] || continue
+            text=$(grep -iE 'error|kick|disconnect|exception|unsupported|fail' "$f" | tail -n 12 | cut -c1-250)
+            [ -n "$text" ] && echo "::error title=$f::${text//$'\n'/%0A}"
+          done
+          true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
