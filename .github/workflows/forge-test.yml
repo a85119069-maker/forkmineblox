@@ -1,0 +1,55 @@
+name: Forge 1.20.1 real server test
+on:
+  push:
+    branches: [forge-1.20.1]
+  workflow_dispatch:
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require explicit Minecraft EULA acceptance by the repository owner
+        run: |
+          test -f tools/forge/eula-accepted || {
+            echo "Missing tools/forge/eula-accepted (https://www.minecraft.net/en-us/eula)"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm test && npm run test:integration
+      - name: Install official Forge server
+        run: |
+          base=https://files.minecraftforge.net/net/minecraftforge/forge
+          build=$(curl -fsSL $base/promotions_slim.json | jq -r '.promos["1.20.1-recommended"]')
+          v=1.20.1-$build
+          echo "Forge $v"
+          mkdir server && cd server
+          curl -fsSLo installer.jar https://maven.minecraftforge.net/net/minecraftforge/forge/$v/forge-$v-installer.jar
+          java -jar installer.jar --installServer
+          echo eula=true > eula.txt
+          printf '%s\n' online-mode=false server-ip=127.0.0.1 'level-type=minecraft\:flat' \
+            spawn-protection=0 difficulty=peaceful > server.properties
+          echo -Xmx2G >> user_jvm_args.txt
+      - name: Run smoke test against the server
+        run: |
+          (cd server && exec ./run.sh nogui > console.log 2>&1) &
+          for i in $(seq 180); do
+            grep -q 'Done (' server/console.log && break
+            sleep 2
+          done
+          grep -q 'Done (' server/console.log
+          npm run test:forge
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forge-results
+          include-hidden-files: true
+          path: |
+            .local/forge-smoke.json
+            server/console.log
+            server/logs/latest.log
