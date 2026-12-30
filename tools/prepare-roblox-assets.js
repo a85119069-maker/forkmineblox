@@ -273,6 +273,7 @@ await Promise.all(
       await prepareBlock(blockNames[nextBlock++]);
   }),
 );
+await mkdir('.local/roblox', { recursive: true });
 await writeFile(
   '.local/roblox/block-audit.json',
   JSON.stringify(
