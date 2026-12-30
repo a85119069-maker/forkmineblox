@@ -88,9 +88,47 @@ jobs:
             done
           }
           for project in $PROJECTS; do install "$project"; done
+      - name: Install requested mods and their dependencies from Modrinth
+        if: matrix.mod != 'none' && matrix.mod != 'ironchest'
+        run: |
+          cat > fetch.py <<'PY'
+          import hashlib, json, os, sys, urllib.parse, urllib.request
+          API = 'https://api.modrinth.com/v2'
+          def get(url):
+              agent = {'User-Agent': 'forkmineblox-ci'}
+              return urllib.request.urlopen(urllib.request.Request(url, headers=agent)).read()
+          q = urllib.parse.urlencode({'loaders': '["forge"]', 'game_versions': '["1.20.1"]'})
+          done = set()
+          def install(project=None, version=None):
+              if version:
+                  v = json.loads(get(f'{API}/version/{version}'))
+              else:
+                  found = json.loads(get(f'{API}/project/{project}/version?{q}'))
+                  if not found:
+                      sys.exit(f'No Forge 1.20.1 version of {project}')
+                  v = ([x for x in found if x['version_type'] == 'release'] or found)[0]
+              if v['project_id'] in done:
+                  return
+              done.add(v['project_id'])
+              file = ([x for x in v['files'] if x['primary']] or v['files'])[0]
+              data = get(file['url'])
+              assert hashlib.sha512(data).hexdigest() == file['hashes']['sha512']
+              open('server/mods/' + file['filename'], 'wb').write(data)
+              print('Installed', file['filename'], flush=True)
+              for d in v['dependencies']:
+                  if d['dependency_type'] == 'required':
+                      install(d['project_id'], d['version_id'])
+          mods = {'webdisplays': ['mcef', 'webdisplays'], 'tacz': ['timeless-and-classics-zero'],
+                  'securitycraft': ['security-craft']}
+          os.makedirs('server/mods', exist_ok=True)
+          for key in mods if sys.argv[1] == 'all' else [sys.argv[1]]:
+              for slug in mods[key]:
+                  install(slug)
+          PY
+          python3 fetch.py ${{ matrix.mod }}
       - name: Run smoke test against the server
         env:
-          FORGE_MOD_BLOCK: ${{ matrix.block }}
+          FORGE_MOD_BLOCK: ${{ fromJSON('{"none":"","ironchest":"ironchest:iron_chest","webdisplays":"webdisplays:screen","tacz":"tacz:gun_smith_table","securitycraft":"securitycraft:reinforced_stone","all":"securitycraft:reinforced_stone"}')[matrix.mod] }}
         run: |
           mkfifo server/console.in
           exec 3<>server/console.in
