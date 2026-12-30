@@ -11,7 +11,11 @@ const colors = {
   water: [46, 90, 200],
   sand: [218, 207, 148],
   snow: [238, 245, 250],
+  // Forge blocks have no names or textures on the bridge: one generic look.
+  modded_block: [155, 155, 155],
 };
+// Minecraft 1.20.1 names that the 1.21.4 frontend assets know differently.
+const frontendName = (name) => (name === 'grass' ? 'short_grass' : name);
 export function partitionKey(position) {
   return [position.x, position.y, position.z]
     .map((n) => Math.floor(n / 8))
@@ -233,7 +237,7 @@ export class TerrainService {
               shapes[0].every((n, i) => n === (i < 3 ? 0 : 1));
             palette.set(block.stateId, {
               state: block.stateId,
-              name: block.name,
+              name: frontendName(block.name),
               properties: block.getProperties?.() ?? {},
               cube,
               opaque: !block.transparent,
@@ -277,7 +281,7 @@ export class TerrainService {
               if (!palette.has(block.stateId))
                 palette.set(block.stateId, {
                   state: block.stateId,
-                  name: block.name,
+                  name: frontendName(block.name),
                   cube,
                   opaque: !block.transparent,
                   shapes,

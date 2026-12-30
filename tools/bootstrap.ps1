@@ -1,4 +1,4 @@
-param([switch]$MinecraftAssets, [switch]$ImportAudio, [switch]$MinecraftClient, [switch]$ClientOnly, [switch]$Manager, [string]$MinecraftName = 'MinebloxJava')
+param([switch]$MinecraftAssets, [switch]$ImportAudio, [switch]$MinecraftClient, [switch]$ClientOnly, [switch]$Manager, [switch]$Forge, [string]$MinecraftName = 'MinebloxJava')
 $ErrorActionPreference = 'Stop'
 if (($MinecraftClient -or $ClientOnly) -and $MinecraftName -cnotmatch '^[A-Za-z0-9_]{3,16}$') { throw 'MinecraftName must contain 3-16 letters, numbers or underscores' }
 $workspace = Split-Path -Parent $PSScriptRoot
@@ -67,6 +67,7 @@ if ($Manager) {
 } else {
     $launchArgs = @('tools/launcher.js')
     if ($MinecraftClient) { $launchArgs += @('--minecraft-client', '--minecraft-name', $MinecraftName) }
+    if ($Forge) { $launchArgs += '--forge' }
     & node @launchArgs
 }
 exit $LASTEXITCODE

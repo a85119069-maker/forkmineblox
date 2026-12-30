@@ -1,4 +1,4 @@
-# Mineblox + Forge 1.20.1 (sperimentale, NON verificato su un server Forge reale)
+# Mineblox + Forge 1.20.1 (sperimentale, collegamento verificato in CI senza mod di contenuto)
 
 ## Fase 1: incompatibilità
 
@@ -46,4 +46,9 @@ blocco sotto i piedi riconosciuto, movimento, 30 secondi senza disconnessioni.
 Invia quel file e `logs/latest.log` del server.
 
 Per il gateway: in `.env` metti `MC_FORGE=true`, `MC_VERSION=1.20.1`, poi `npm run dev`.
-`Mineblox.bat` e il launcher di Studio **non** supportano ancora Forge.
+
+## Roblox Studio con Forge
+
+Avvia prima il server Forge, poi `Mineblox.bat -Forge -MinecraftAssets`
+(le volte successive basta `Mineblox.bat -Forge`) e premi Play in Studio.
+I blocchi moddati appaiono come cubi grigi. La resa in Studio non è ancora verificata.

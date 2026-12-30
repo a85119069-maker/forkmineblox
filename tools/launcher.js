@@ -17,7 +17,12 @@ import { acquireHostLock } from './host-lock.js';
 import { startTunnel } from './tunnel.js';
 import { ContentStore } from '../bridge/content.js';
 import { createHostControl } from './host-control.js';
+import { minecraftConfig } from '../bridge/config.js';
+import { forgeBotFactory } from '../bridge/forge.js';
 
+// --forge: connect to a Forge 1.20.1 server the user already started. The
+// launcher must neither start it nor free its port.
+const forge = process.argv.includes('--forge');
 const children = [];
 const contentStore = new ContentStore();
 let releaseLock;
@@ -136,6 +141,8 @@ try {
   const nameIndex = process.argv.indexOf('--minecraft-name');
   const nativeName =
     nameIndex < 0 ? 'MinebloxJava' : process.argv[nameIndex + 1];
+  if (forge && process.argv.includes('--minecraft-client'))
+    throw new Error('--forge cannot start the vanilla 1.21.4 client');
   if (process.argv.includes('--minecraft-client')) offlineUuid(nativeName);
   releaseLock = await acquireHostLock();
   hostControl = await createHostControl({
@@ -157,19 +164,24 @@ try {
   });
   const world = await new WorldStore().active();
   await rm('.local/ready.json', { force: true });
-  try {
-    await access('.local/minecraft/server.jar');
-  } catch {
-    execFileSync(process.execPath, ['tools/minecraft.js', 'prepare'], {
-      stdio: 'inherit',
-      windowsHide: true,
-    });
+  if (forge) {
+    if (!(await portOpen(25565)))
+      throw new Error('Start the Forge server on 127.0.0.1:25565 first.');
+  } else {
+    try {
+      await access('.local/minecraft/server.jar');
+    } catch {
+      execFileSync(process.execPath, ['tools/minecraft.js', 'prepare'], {
+        stdio: 'inherit',
+        windowsHide: true,
+      });
+    }
+    const eula = await readFile('.local/minecraft/eula.txt', 'utf8');
+    if (!/^eula=true\s*$/m.test(eula))
+      throw new Error(
+        'Accept the Minecraft EULA in .local/minecraft/eula.txt before starting. https://www.minecraft.net/en-us/eula',
+      );
   }
-  const eula = await readFile('.local/minecraft/eula.txt', 'utf8');
-  if (!/^eula=true\s*$/m.test(eula))
-    throw new Error(
-      'Accept the Minecraft EULA in .local/minecraft/eula.txt before starting. https://www.minecraft.net/en-us/eula',
-    );
   let previous;
   try {
     previous = JSON.parse(await readFile('.local/launcher.json', 'utf8'));
@@ -202,38 +214,42 @@ try {
   const preferredPort =
     configuredPort ?? (reusable ? Number(new URL(previous.url).port) : 0);
   if (process.platform === 'win32') {
-    for (const owner of clearRequiredPorts([25565, preferredPort])) {
+    for (const owner of clearRequiredPorts(
+      forge ? [preferredPort] : [25565, preferredPort],
+    )) {
       console.log(
         `Stopped ${owner.name} (PID ${owner.pid}) using required port(s) ${owner.ports.join(', ')}.`,
       );
     }
   } else if (
-    (await portOpen(25565)) ||
+    (!forge && (await portOpen(25565))) ||
     (preferredPort && (await portOpen(preferredPort)))
   ) {
     throw new Error(
       'A required development port is occupied. Automatic port cleanup is supported on Windows.',
     );
   }
-  execFileSync(process.execPath, ['tools/minecraft.js', 'configure'], {
-    stdio: 'inherit',
-    windowsHide: true,
-  });
-  const java = process.env.MINEBLOX_JAVA ?? 'java';
-  console.log('Starting Minecraft Java 1.21.4…');
-  minecraft = launch(
-    java,
-    [
-      '-Xms512M',
-      '-Xmx1G',
-      '-jar',
-      path.resolve('.local/minecraft/server.jar'),
-      'nogui',
-    ],
-    'minecraft',
-    { cwd: world.directory },
-  );
-  await waitForLocalServer(minecraft);
+  if (!forge) {
+    execFileSync(process.execPath, ['tools/minecraft.js', 'configure'], {
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+    const java = process.env.MINEBLOX_JAVA ?? 'java';
+    console.log('Starting Minecraft Java 1.21.4…');
+    minecraft = launch(
+      java,
+      [
+        '-Xms512M',
+        '-Xmx1G',
+        '-jar',
+        path.resolve('.local/minecraft/server.jar'),
+        'nogui',
+      ],
+      'minecraft',
+      { cwd: world.directory },
+    );
+    await waitForLocalServer(minecraft);
+  }
   const bridgeLog = log('bridge');
   try {
     await contentStore.reload();
@@ -259,8 +275,15 @@ try {
     token,
     models,
     terrainRadius: Number(process.env.MINEBLOX_TERRAIN_RADIUS ?? 4),
-    minecraft: { host: '127.0.0.1', port: 25565, version: '1.21.4' },
-    createBot: mineflayer.createBot,
+    minecraft: forge
+      ? minecraftConfig({ MC_FORGE: 'true' })
+      : { host: '127.0.0.1', port: 25565, version: '1.21.4' },
+    createBot: forge
+      ? forgeBotFactory(mineflayer.createBot, {
+          log: (record) => bridgeLog.write(JSON.stringify(record) + '\n'),
+        })
+      : mineflayer.createBot,
+    spawnTimeoutMs: forge ? 60000 : 15000,
     requireOwner:
       process.argv.includes('--tunnel') ||
       process.env.MINEBLOX_DEPLOYMENT === 'true',

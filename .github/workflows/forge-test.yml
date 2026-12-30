@@ -44,6 +44,10 @@ jobs:
           done
           grep -q 'Done (' server/console.log
           npm run test:forge
+          node tools/launcher.js --forge --no-studio > launcher.log 2>&1 &
+          for i in $(seq 60); do grep -q READY launcher.log && break; sleep 2; done
+          grep -q READY launcher.log || { cat launcher.log; exit 1; }
+          node tools/forge/gateway-smoke.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -51,5 +55,8 @@ jobs:
           include-hidden-files: true
           path: |
             .local/forge-smoke.json
+            .local/forge-gateway.json
+            .local/logs/bridge.log
+            launcher.log
             server/console.log
             server/logs/latest.log

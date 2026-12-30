@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import {
+  addGenericBlocks,
   attachForge,
   fixDirectPalette,
   handleHandshake,
@@ -136,4 +137,15 @@ test('Forge config is opt-in and pinned to 1.20.1', () => {
   assert.throws(() =>
     minecraftConfig({ MC_FORGE: 'true', MC_VERSION: '1.21.4' }),
   );
+});
+
+test('unknown Forge states become a solid generic block for Roblox', () => {
+  const registry = require('prismarine-registry')('1.20.1');
+  addGenericBlocks(registry);
+  const Block = require('prismarine-block')(registry);
+  const block = Block.fromStateId(30000, 0);
+  assert.equal(block.name, 'modded_block');
+  assert.deepEqual(block.shapes, [[0, 0, 0, 1, 1, 1]]);
+  assert.equal(block.transparent, false);
+  assert.doesNotThrow(() => block.getProperties());
 });
