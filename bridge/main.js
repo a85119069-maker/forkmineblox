@@ -2,6 +2,7 @@ import mineflayer from 'mineflayer';
 import { createGateway } from './gateway.js';
 import { minecraftConfig } from './config.js';
 import { ContentStore } from './content.js';
+import { forgeBotFactory } from './forge.js';
 const content = new ContentStore();
 try {
   await content.reload();
@@ -20,10 +21,15 @@ const log = (record) =>
   console.log(
     JSON.stringify({ timestamp: new Date().toISOString(), ...record }),
   );
+const minecraft = minecraftConfig();
 const gateway = createGateway({
+  // Modded logins and world loading take longer than vanilla.
+  spawnTimeoutMs: minecraft.forge ? 60000 : 15000,
   token: process.env.BRIDGE_TOKEN,
-  minecraft: minecraftConfig(),
-  createBot: mineflayer.createBot,
+  minecraft,
+  createBot: minecraft.forge
+    ? forgeBotFactory(mineflayer.createBot, { log })
+    : mineflayer.createBot,
   log,
   requireOwner: process.env.MINEBLOX_DEPLOYMENT === 'true',
   content: () => content.current,
