@@ -10,7 +10,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mod: [none, ironchest]
+        include:
+          - { mod: none, projects: '', block: '' }
+          - {
+              mod: ironchest,
+              projects: iron-chests,
+              block: 'ironchest:iron_chest',
+            }
+          - {
+              mod: webdisplays,
+              projects: mcef webdisplays,
+              block: 'webdisplays:screen',
+            }
+          - {
+              mod: tacz,
+              projects: timeless-and-classics-zero,
+              block: 'tacz:gun_smith_table',
+            }
+          - {
+              mod: securitycraft,
+              projects: security-craft,
+              block: 'securitycraft:reinforced_stone',
+            }
+          - mod: all-four
+            projects: mcef webdisplays timeless-and-classics-zero security-craft
+            block: 'securitycraft:reinforced_stone'
     steps:
       - uses: actions/checkout@v4
       - name: Require explicit Minecraft EULA acceptance by the repository owner
@@ -39,18 +63,34 @@ jobs:
           printf '%s\n' online-mode=false server-ip=127.0.0.1 'level-type=minecraft\:flat' \
             spawn-protection=0 difficulty=peaceful > server.properties
           echo -Xmx2G >> user_jvm_args.txt
-      - name: Install Iron Chests 1.20.1-14.4.4 from Modrinth
-        if: matrix.mod == 'ironchest'
+      - name: Install mods from Modrinth (with required dependencies)
+        if: matrix.projects != ''
+        env:
+          PROJECTS: ${{ matrix.projects }}
         run: |
-          meta=$(curl -fsSL https://api.modrinth.com/v2/version/YjbOtYwN)
-          test "$(jq -r .version_number <<<"$meta")" = 1.20.1-14.4.4
-          file=$(jq '[.files[] | select(.primary)][0]' <<<"$meta")
+          api=https://api.modrinth.com/v2
           mkdir -p server/mods
-          curl -fsSL -o server/mods/ironchest.jar "$(jq -r .url <<<"$file")"
-          echo "$(jq -r .hashes.sha512 <<<"$file")  server/mods/ironchest.jar" | sha512sum -c
+          install() {
+            local meta file name dep
+            meta=$(curl -fsSL -G "$api/project/$1/version" \
+              --data-urlencode 'loaders=["forge"]' \
+              --data-urlencode 'game_versions=["1.20.1"]' |
+              jq 'sort_by(.date_published) | (map(select(.version_type == "release")) | last) // last')
+            test "$meta" != null
+            file=$(jq '([.files[] | select(.primary)][0]) // .files[0]' <<<"$meta")
+            name=$(jq -r .filename <<<"$file")
+            test -f "server/mods/$name" && return 0
+            echo "$1 $(jq -r .version_number <<<"$meta") $name" | tee -a mods.txt
+            curl -fsSL -o "server/mods/$name" "$(jq -r .url <<<"$file")"
+            echo "$(jq -r .hashes.sha512 <<<"$file")  server/mods/$name" | sha512sum -c
+            for dep in $(jq -r '.dependencies[] | select(.dependency_type == "required") | .project_id // empty' <<<"$meta"); do
+              install "$dep"
+            done
+          }
+          for project in $PROJECTS; do install "$project"; done
       - name: Run smoke test against the server
         env:
-          FORGE_MOD_BLOCK: ${{ matrix.mod == 'ironchest' && 'ironchest:iron_chest' || '' }}
+          FORGE_MOD_BLOCK: ${{ matrix.block }}
         run: |
           mkfifo server/console.in
           exec 3<>server/console.in
@@ -76,5 +116,6 @@ jobs:
             .local/forge-gateway.json
             .local/logs/bridge.log
             launcher.log
+            mods.txt
             server/console.log
             server/logs/latest.log
