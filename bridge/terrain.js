@@ -16,6 +16,11 @@ const colors = {
 };
 // Minecraft 1.20.1 names that the 1.21.4 frontend assets know differently.
 const frontendName = (name) => (name === 'grass' ? 'short_grass' : name);
+// All modded states look alike, so share one ID and let faces merge.
+function visibleState(block, registry) {
+  if (block.name !== 'modded_block') return block.stateId;
+  return (registry.modded ??= block.stateId);
+}
 export function partitionKey(position) {
   return [position.x, position.y, position.z]
     .map((n) => Math.floor(n / 8))
@@ -221,6 +226,7 @@ export class TerrainService {
       const data = new Uint32Array(512),
         palette = new Map();
       const neighbors = {};
+      const shared = (this.shared ??= {});
       const p = player.bot.entity.position.clone();
       for (let y = 0; y < 8; y++)
         for (let z = 0; z < 8; z++)
@@ -229,14 +235,15 @@ export class TerrainService {
               p.set(origin[0] + x, origin[1] + y, origin[2] + z),
             );
             if (!block) return null; // Retry only when the Minecraft chunk has arrived.
-            data[x + 8 * (z + 8 * y)] = block.stateId;
-            if (palette.has(block.stateId)) continue;
+            const stateId = visibleState(block, shared);
+            data[x + 8 * (z + 8 * y)] = stateId;
+            if (palette.has(stateId)) continue;
             const shapes = block.shapes ?? [];
             const cube =
               shapes.length === 1 &&
               shapes[0].every((n, i) => n === (i < 3 ? 0 : 1));
-            palette.set(block.stateId, {
-              state: block.stateId,
+            palette.set(stateId, {
+              state: stateId,
               name: frontendName(block.name),
               properties: block.getProperties?.() ?? {},
               cube,
@@ -277,10 +284,11 @@ export class TerrainService {
               // Fluid occupancy includes plants and waterlogged models, not just
               // water blocks. Preserve the loaded halo rather than creating
               // artificial walls around aquatic vegetation at partition seams.
-              neighbors[at.join(',')] = block.stateId;
-              if (!palette.has(block.stateId))
-                palette.set(block.stateId, {
-                  state: block.stateId,
+              const stateId = visibleState(block, shared);
+              neighbors[at.join(',')] = stateId;
+              if (!palette.has(stateId))
+                palette.set(stateId, {
+                  state: stateId,
                   name: frontendName(block.name),
                   cube,
                   opaque: !block.transparent,

@@ -263,6 +263,7 @@ export function createGateway({
       log({
         event: 'request',
         method: req.method,
+        route: req.url?.replace(/\/v1\/sessions\/.+/, '/v1/sessions/:id'),
         status: res.statusCode,
         processingMs: performance.now() - started,
       });
