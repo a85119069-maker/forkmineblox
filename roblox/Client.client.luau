@@ -165,11 +165,26 @@ net.Terrain.OnClientEvent:Connect(function(world)
 	if #worlds >= 4 then table.remove(worlds, 1) end
 	table.insert(worlds, world)
 end)
+-- Studio-only draw timings, to tell slow drawing apart from slow delivery.
+local drawStats = { epoch = nil, started = 0, full = false }
+local function logDraw(world, seconds)
+	if not game:GetService("RunService"):IsStudio() or #world.partitions == 0 then return end
+	if drawStats.epoch ~= world.epoch then drawStats = { epoch = world.epoch, started = os.clock() - seconds, full = false } end
+	local drawn = 0
+	for _, key in ipairs(world.active) do if renderer.parts[key] then drawn += 1 end end
+	print(string.format("Mineblox draw: %d chunks in %.2fs (%d/%d visible area)", #world.partitions, seconds, drawn, #world.active))
+	if not drawStats.full and drawn >= #world.active then
+		drawStats.full = true
+		print(string.format("Mineblox area complete after %.1fs", os.clock() - drawStats.started))
+	end
+end
 task.spawn(function()
 	while true do
 		local world = table.remove(worlds, 1)
 		if world and world.id == sessionId and world.epoch >= epoch then
+			local drawStart = os.clock()
 			local ok, err = pcall(function() worldData:apply(world) return renderer:apply(world) end)
+			if ok and err then logDraw(world, os.clock() - drawStart) end
 			if not ok then warn("Mineblox render:", err) end
 			if ok and err and world.id==sessionId and world.epoch==epoch then
 				local known = {}

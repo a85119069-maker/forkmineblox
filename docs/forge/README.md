@@ -51,4 +51,34 @@ Per il gateway: in `.env` metti `MC_FORGE=true`, `MC_VERSION=1.20.1`, poi `npm r
 
 Avvia prima il server Forge, poi `Mineblox.bat -Forge -MinecraftAssets`
 (le volte successive basta `Mineblox.bat -Forge`) e premi Play in Studio.
-I blocchi moddati appaiono come cubi grigi. La resa in Studio non è ancora verificata.
+I blocchi moddati appaiono come cubi grigi.
+
+## Stato al 2026-12-31
+
+Verificato in CI con server Forge reale: nessuna mod, Iron Chests, WebDisplays, TaCZ,
+SecurityCraft, combinazione WebDisplays + TaCZ + SecurityCraft e Velocity senza mod.
+
+In Studio il collegamento è riuscito una volta ("funziona ma è buggato": scatti e
+chunk lenti, un errore `terrain 404` di causa ignota). Le correzioni successive
+non sono ancora provate in Studio:
+
+- varianti dei blocchi moddati unite in un solo blocco;
+- il terreno non confermato non viene rispedito per 8 secondi (misurato solo in
+  simulazione, con tempi di disegno inventati);
+- il log registra il motivo di chiusura della sessione e i chunk rispediti.
+
+Studio rifiuta `127.0.0.1` in HttpService, quindi il frontend usa `localhost`.
+
+## Prova delle prestazioni in Studio
+
+1. Disattiva i plugin non necessari (in particolare quelli con veicoli).
+2. `git pull`, poi `.\Mineblox.bat -Forge` e Play.
+3. Nell'Output cerca `Mineblox draw` (tempo per gruppo) e `Mineblox area complete`.
+4. Gioca un paio di minuti, poi in PowerShell:
+
+```
+Select-String .local\logs\bridge.log -Pattern '"terrain"|player_' | Select-Object -Last 30
+```
+
+Valori attesi: `resent` vicino a zero, nessun 404, nessun `player_closed` inatteso.
+Ripeti la stessa prova senza `-Forge` per confrontare con vanilla.
