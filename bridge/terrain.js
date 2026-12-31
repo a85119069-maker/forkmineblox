@@ -109,10 +109,20 @@ export function surfaceHeights(world, position, radius) {
 
 // One bounded worker queue prevents mesh work from blocking gameplay exchanges.
 export class TerrainService {
-  constructor({ models = {}, radius = 2 } = {}) {
+  constructor({
+    models = {},
+    radius = 2,
+    resendMs = 0,
+    now = () => performance.now(),
+    onStats,
+  } = {}) {
     if (!Number.isInteger(radius) || radius < 2 || radius > 4)
       throw new Error('Invalid terrain radius');
     this.models = models;
+    // Above zero, an unconfirmed batch is not sent again before this delay.
+    this.resendMs = resendMs;
+    this.now = now;
+    this.onStats = onStats;
     this.radius = radius;
     this.maxPartitions = 6 * (radius * 2 + 1) ** 2;
     this.worker = null;
@@ -154,6 +164,8 @@ export class TerrainService {
         cache: new Map(),
         building: new Map(),
         dirty: new Map(),
+        sent: new Map(),
+        pending: null,
       };
       this.players.set(player.id, state);
       const invalidate = (oldBlock, block) => {
@@ -211,6 +223,8 @@ export class TerrainService {
       state.epoch = player.worldEpoch;
       state.cache.clear();
       state.dirty.clear();
+      state.sent.clear();
+      state.pending = null;
       state.revision++;
     }
     return state;
@@ -382,9 +396,25 @@ export class TerrainService {
       if (!active.includes(k)) state.cache.delete(k);
     for (const k of state.dirty.keys())
       if (!active.includes(k) && !state.building.has(k)) state.dirty.delete(k);
+    for (const k of state.sent.keys())
+      if (!active.includes(k)) state.sent.delete(k);
+    // The frontend confirms a batch only after drawing it. Sending more before
+    // then repeats the same partitions.
+    let waiting = false;
+    if (state.pending) {
+      const { keys, at } = state.pending;
+      for (const [key, revision] of keys)
+        if (
+          !active.includes(key) ||
+          (epoch === state.epoch && known[key] >= revision)
+        )
+          keys.delete(key);
+      waiting = keys.size > 0 && this.now() - at < this.resendMs;
+      if (!waiting) state.pending = null;
+    }
     const partitions = [];
     let bytes = 0;
-    for (const key of active) {
+    for (const key of waiting ? [] : active) {
       const cached = state.cache.get(key);
       if (cached && epoch === state.epoch && cached.revision === known[key])
         continue;
@@ -411,6 +441,18 @@ export class TerrainService {
         bytes += size;
       }
       if (partitions.length === 16) break;
+    }
+    if (partitions.length) {
+      const resent = partitions.filter(
+        (p) => state.sent.get(p.key) === p.revision,
+      ).length;
+      for (const p of partitions) state.sent.set(p.key, p.revision);
+      if (this.resendMs > 0)
+        state.pending = {
+          keys: new Map(partitions.map((p) => [p.key, p.revision])),
+          at: this.now(),
+        };
+      this.onStats?.({ sent: partitions.length, resent, bytes });
     }
     return {
       id: player.id,

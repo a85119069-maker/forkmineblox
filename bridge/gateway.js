@@ -32,7 +32,12 @@ export function createGateway({
   const sessions = new Map();
   const owners = new Map();
   const sessionOwners = new Map();
-  const terrain = new TerrainService({ models, radius: terrainRadius });
+  const terrain = new TerrainService({
+    models,
+    radius: terrainRadius,
+    resendMs: 8000,
+    onStats: (stats) => log({ event: 'terrain', ...stats }),
+  });
   let terrainBusy = false;
   const identities = new Set();
   let shuttingDown = false;

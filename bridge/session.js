@@ -147,7 +147,7 @@ export class VirtualPlayer extends EventEmitter {
       });
       this.close('kicked');
     });
-    this.bot.on('end', () => this.finish());
+    this.bot.on('end', (reason) => this.finish(reason));
   }
 
   async ready(timeoutMs = 15000) {
@@ -362,15 +362,19 @@ export class VirtualPlayer extends EventEmitter {
   close(reason = 'bridge disconnect') {
     if (this.status === 'closed') return;
     this.bot.clearControlStates?.();
-    this.finish();
+    this.finish(reason);
     this.bot.quit(reason);
   }
 
-  finish() {
+  finish(reason = 'connection ended') {
     if (this.status === 'closed') return;
     this.status = 'closed';
     this.controlsActive = false;
-    this.log({ event: 'player_closed', session: this.id });
+    this.log({
+      event: 'player_closed',
+      session: this.id,
+      reason: String(reason).slice(0, 200),
+    });
     this.emit('closed');
   }
 }
